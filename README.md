@@ -160,6 +160,10 @@ El `Dockerfile` tiene dos etapas:
 
 Además corre con un usuario sin privilegios (`spring`), tiene `HEALTHCHECK` contra `/actuator/health` y la JVM se ajusta a la memoria del contenedor. Pesa unos 430 MB, contra 600 MB de la versión anterior.
 
+## Arquitectura
+
+El diagrama general del sistema (los 4 microservicios, sus bases, los API Gateway, las colas y Lambdas, el Swarm y el pipeline) está en [docs/arquitectura](docs/arquitectura/RutaLimpia_arquitectura.png). El archivo `.drawio` se abre y edita en [draw.io](https://app.diagrams.net).
+
 ## Docker Swarm
 
 En producción corre en un cluster Docker Swarm sobre EC2: un manager, un worker opcional, 2 réplicas de auth-service y MySQL, con actualización sin caída y rollback automático. El detalle, los scripts y por qué se configuró así están en [docs/swarm.md](docs/swarm.md).
@@ -168,6 +172,18 @@ En producción corre en un cluster Docker Swarm sobre EC2: un manager, un worker
 bash swarm/estado.sh        # nodos, servicios y réplicas
 bash swarm/escalar.sh 4     # escalar a 4 réplicas
 ```
+
+### Prueba de carga
+
+`pruebas/carga.sh` manda muchos logins al mismo tiempo en tres escenarios (5, 20 y 50 peticiones simultáneas) y muestra para cada uno las peticiones por segundo, el tiempo promedio, el p95 y los errores. Se usa el login porque es lo más pesado del servicio (BCrypt). Sirve para comparar cómo responde con 2 y con 4 réplicas:
+
+```bash
+bash auth-service/pruebas/carga.sh      # en la EC2 manager, con 2 réplicas
+bash auth-service/swarm/escalar.sh 4
+bash auth-service/pruebas/carga.sh      # mismo escenario, con 4 réplicas
+```
+
+Por defecto le pega al puerto 8081 del nodo. Con `URL=https://...execute-api...` prueba a través del API Gateway, que limita a 20 peticiones por segundo: ahí las respuestas `429` son el gateway frenando la carga.
 
 ## Eventos, alertas y API Gateway
 
@@ -207,7 +223,9 @@ Con el servicio corriendo, entrar a `http://localhost:8081/swagger-ui.html`. Par
 ### Con Postman
 
 1. Importar los dos archivos de la carpeta `docs/postman`.
-2. Elegir el environment **RutaLimpia local**.
+2. Elegir el environment **RutaLimpia local**, o **RutaLimpia AWS** para probar en la nube a través del API Gateway.
 3. Ejecutar las requests de la carpeta **01 auth** en orden, o usar **Run collection** para correrlas todas de una vez.
 
 Los logins guardan el token solos, así que las demás requests ya quedan listas para usarse.
+
+En AWS no se cargan los usuarios de prueba (`SEED_DATA=never`), así que ahí se usan el registro, el login de un usuario nuevo y los casos de error. La ruta interna responde 404 porque el API Gateway no la publica.
