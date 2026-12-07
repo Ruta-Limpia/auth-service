@@ -10,10 +10,10 @@ RutaLimpia es un sistema para gestionar el retiro de residuos, dividido en cuatr
 
 | Integrante | Microservicio | Responsabilidad |
 |---|---|---|
-| Daniel Retamal | [auth-service](https://github.com/Ruta-Limpia/auth-service) | Usuarios, roles y login. Emite el JWT que validan los demás. Alerta por correo los logins fallidos |
-| José | [solicitudes-service](https://github.com/Ruta-Limpia/solicitudes-service) | Solicitudes de retiro y folios. Avisa por correo las solicitudes nuevas y los retiros fallidos |
-| Marcelo | [flota-service](https://github.com/Ruta-Limpia/flota-service) | Camiones y su disponibilidad. Alerta cuando un camión queda fuera de servicio |
-| Alen | [rutas-service](https://github.com/Ruta-Limpia/rutas-service) | Hojas de ruta y paradas. Consulta a solicitudes y flota por REST interno |
+| Daniel Retamal Araya | [auth-service](https://github.com/Ruta-Limpia/auth-service) | Usuarios, roles y login. Emite el JWT que validan los demás. Alerta por correo los logins fallidos |
+| Jose Galvez Curin | [solicitudes-service](https://github.com/Ruta-Limpia/solicitudes-service) | Solicitudes de retiro y folios. Avisa por correo las solicitudes nuevas y los retiros fallidos |
+| Marcelo Perez Vergara | [flota-service](https://github.com/Ruta-Limpia/flota-service) | Camiones y su disponibilidad. Alerta cuando un camión queda fuera de servicio |
+| Aleen San Martin Flores | [rutas-service](https://github.com/Ruta-Limpia/rutas-service) | Hojas de ruta y paradas. Consulta a solicitudes y flota por REST interno |
 
 El uso de IA de cada integrante está documentado en el repositorio [doc](https://github.com/Ruta-Limpia/doc).
 
