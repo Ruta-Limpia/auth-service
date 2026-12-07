@@ -4,6 +4,19 @@
 
 Microservicio de usuarios y login de **RutaLimpia**. Se encarga de registrar usuarios, hacer el login y entregar el token (JWT) que después usan los otros servicios: solicitudes, flota y rutas.
 
+## Equipo y responsabilidades
+
+RutaLimpia es un sistema para gestionar el retiro de residuos, dividido en cuatro microservicios. Cada integrante desarrolló y desplegó uno:
+
+| Integrante | Microservicio | Responsabilidad |
+|---|---|---|
+| Daniel Retamal | [auth-service](https://github.com/Ruta-Limpia/auth-service) | Usuarios, roles y login. Emite el JWT que validan los demás. Alerta por correo los logins fallidos |
+| José | [solicitudes-service](https://github.com/Ruta-Limpia/solicitudes-service) | Solicitudes de retiro y folios. Avisa por correo las solicitudes nuevas y los retiros fallidos |
+| Marcelo | [flota-service](https://github.com/Ruta-Limpia/flota-service) | Camiones y su disponibilidad. Alerta cuando un camión queda fuera de servicio |
+| Alen | [rutas-service](https://github.com/Ruta-Limpia/rutas-service) | Hojas de ruta y paradas. Consulta a solicitudes y flota por REST interno |
+
+El uso de IA de cada integrante está documentado en el repositorio [doc](https://github.com/Ruta-Limpia/doc).
+
 ## Qué se usó
 
 - Java 25
@@ -11,12 +24,23 @@ Microservicio de usuarios y login de **RutaLimpia**. Se encarga de registrar usu
 - MySQL 8
 - Maven (viene incluido con `mvnw`, no hay que instalarlo)
 
-## Qué necesitas tener instalado
+## Requisitos previos
+
+Para trabajar en local:
 
 - Java 25
 - Docker Desktop (para la base de datos)
 - Git
 - Postman (para probar)
+
+Para desplegar en AWS:
+
+- Un Learner Lab de AWS Academy activo
+- 2 instancias EC2 Ubuntu (`auth-service` y `auth-service-worker`) con el mismo security group y el rol `LabInstanceProfile`
+- Una Elastic IP en la EC2 manager
+- Los secretos y variables de GitHub de la sección [Variables y secretos](#variables-y-secretos)
+
+El paso a paso está en [docs/despliegue-aws.md](docs/despliegue-aws.md).
 
 ## Cómo está organizado el código
 
@@ -97,11 +121,48 @@ docker compose up -d --build
 
 Para bajarlo: `docker compose down`. Si además quieres borrar los datos, usa `docker compose down -v`.
 
-## Configuración
+## Variables y secretos
 
-Los datos de conexión están en `src/main/resources/application.properties`. Por defecto usa MySQL en `localhost:3306` con usuario `root` y clave `root`.
+### Variables del servicio
 
-Si se necesita cambiar algo, se puede hacer con variables de entorno: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION_MINUTES` e `INTERNAL_API_KEY`.
+Se leen en `src/main/resources/application.properties`. Cada una tiene un valor por defecto pensado **solo para trabajar en local**; en producción se reemplazan:
+
+| Variable | Para qué | En local (por defecto) | En producción (Swarm) |
+|---|---|---|---|
+| `DB_URL` | Conexión a MySQL | `localhost:3306/rl_auth` | `mysql:3306/rl_auth`, por la red overlay |
+| `DB_USER` | Usuario de MySQL | `root` | `root` |
+| `DB_PASSWORD` | Clave de MySQL | `root` | Secreto de Swarm `db_password` |
+| `JWT_SECRET` | Clave con que se firman los tokens | Valor de desarrollo | Secreto de Swarm `jwt_secret` |
+| `JWT_EXPIRATION_MINUTES` | Duración del token | `60` | `60` |
+| `INTERNAL_API_KEY` | Clave de la ruta interna entre servicios | `rl-internal-dev` | Secreto de Swarm `internal_api_key` |
+| `SEED_DATA` | Cargar los usuarios de prueba | `always` | `never` |
+| `EVENTOS_COLA_URL` | URL de la cola SQS | vacía (no envía eventos) | La entrega el pipeline |
+| `AWS_REGION` | Región de AWS | `us-east-1` | `us-east-1` |
+
+En producción las tres claves se generan al azar en la EC2 la primera vez (la del JWT se puede fijar con el secreto `JWT_SECRET` de GitHub), quedan como **secretos de Swarm** (cifrados) y Spring las lee como archivos desde `/run/secrets`. No quedan en el código.
+
+### Secretos y variables de GitHub
+
+En **Settings > Secrets and variables > Actions**:
+
+| Nombre | Tipo | Para qué |
+|---|---|---|
+| `AWS_ACCESS_KEY_ID` | Secret | Credencial temporal del Learner Lab |
+| `AWS_SECRET_ACCESS_KEY` | Secret | Credencial temporal del Learner Lab |
+| `AWS_SESSION_TOKEN` | Secret | Credencial temporal del Learner Lab |
+| `JWT_SECRET` | Secret (opcional) | Clave JWT común para los 4 servicios, así un token de auth sirve en los demás. Si no está, se genera una en la EC2 |
+| `ALERTA_EMAIL` | Variable | Correo que recibe las alertas de SNS |
+| `SEED_DATA` | Variable (opcional) | `always` para cargar los usuarios de prueba. Por defecto `never`; no se usa en producción |
+| `EC2_INSTANCE_NAME` | Variable (opcional) | Nombre de la EC2 manager, por defecto `auth-service` |
+| `EC2_WORKER_NAME` | Variable (opcional) | Nombre de la EC2 worker, por defecto `auth-service-worker` |
+
+Las credenciales del Learner Lab caducan cada vez que se reinicia el lab, así que hay que actualizarlas antes de desplegar.
+
+### Seguridad
+
+- En el repositorio **no hay credenciales reales**. Los únicos valores fijos son los de desarrollo local (clave `root`, el JWT de desarrollo, `rl-internal-dev` y los usuarios de prueba con clave `123456`), que **no se usan en producción**: ahí las claves son secretos de Swarm generados en la EC2 y no se cargan usuarios de prueba.
+- Las contraseñas de los usuarios se guardan con **BCrypt** y nunca salen en las respuestas de la API.
+- El token para unir nodos al Swarm no se imprime en los logs del pipeline.
 
 ## Usuarios de prueba
 
@@ -164,6 +225,31 @@ Además corre con un usuario sin privilegios (`spring`), tiene `HEALTHCHECK` con
 
 El diagrama general del sistema (los 4 microservicios, sus bases, los API Gateway, las colas y Lambdas, el Swarm y el pipeline) está en [docs/arquitectura](docs/arquitectura/RutaLimpia_arquitectura.png). El archivo `.drawio` se abre y edita en [draw.io](https://app.diagrams.net).
 
+### Arquitectura cloud de auth-service
+
+| Componente | Servicio de AWS | Para qué |
+|---|---|---|
+| Entrada pública | API Gateway (HTTP API `rl-auth-api-prod`) | HTTPS, solo rutas públicas, 20 peticiones por segundo |
+| Cómputo | 2 EC2 con Docker Swarm (manager + worker) | 2 réplicas de auth-service y MySQL |
+| Imágenes | Amazon ECR | Una imagen por commit, con escaneo de vulnerabilidades |
+| Eventos | Amazon SQS (`rl-auth-eventos-prod`) + DLQ | Cola de logins fallidos y registros |
+| Función | AWS Lambda Java 25 (`rl-auth-eventos-prod-alertas`) | Consume la cola y decide si alertar |
+| Notificaciones | Amazon SNS (`rl-auth-alertas-prod`) | Envía el correo de alerta |
+| Logs | Amazon CloudWatch | Logs de la Lambda y accesos al API Gateway |
+| Despliegue | GitHub Actions + Serverless Framework | Pipeline de 6 jobs; la parte serverless se crea como código |
+
+### Local vs. producción
+
+| | Local | Producción (AWS) |
+|---|---|---|
+| Cómo se levanta | Docker Compose, en una máquina | Docker Swarm, en 2 EC2 |
+| Réplicas | 1 | 2 (escalable), con start-first y rollback |
+| Base de datos | MySQL en un contenedor, con usuarios de prueba | MySQL fijo en el manager, sin usuarios de prueba |
+| Claves | Valores de desarrollo | Secretos de Swarm generados en la EC2 |
+| Imagen | Se construye en el PC | Se descarga de Amazon ECR |
+| Entrada | `http://localhost:8081` | API Gateway con HTTPS |
+| Eventos | No se envían (sin cola) | SQS → Lambda → SNS |
+
 ## Docker Swarm
 
 En producción corre en un cluster Docker Swarm sobre EC2: un manager, un worker opcional, 2 réplicas de auth-service y MySQL, con actualización sin caída y rollback automático. El detalle, los scripts y por qué se configuró así están en [docs/swarm.md](docs/swarm.md).
@@ -213,6 +299,26 @@ El pipeline está en `.github/workflows/ci-cd.yml` y corre en GitHub Actions:
 En GitHub solo se guardan las tres credenciales de AWS Academy (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`). Las claves de MySQL y JWT se generan en la EC2, quedan como secretos de Swarm y no están en el código. Para dejar la EC2 y GitHub listos, sigue la guía [docs/despliegue-aws.md](docs/despliegue-aws.md).
 
 `GET /actuator/health` es público y solo muestra el estado (`UP` o `DOWN`), sin detalles. El pipeline lo usa para saber si el deploy funcionó.
+
+## Verificar el despliegue
+
+Después de un deploy en `main`:
+
+1. **El pipeline** termina con los 6 jobs en verde. El último, la prueba e2e, ya revisa todo el flujo contra producción.
+2. **El servicio responde por el API Gateway:**
+   ```bash
+   curl https://8l9o265h7a.execute-api.us-east-1.amazonaws.com/actuator/health
+   ```
+   Tiene que responder `{"status":"UP"...}`.
+3. **El cluster está completo.** En la EC2 manager:
+   ```bash
+   bash auth-service/swarm/estado.sh
+   ```
+   Tienen que salir 2 nodos `Ready` y `auth_auth-service` en `2/2`.
+4. **Los endpoints responden bien:** en Postman, con el entorno **RutaLimpia AWS**, el registro da `201`, el email repetido `409` y el perfil sin token `401`. La ruta interna da `404`, porque el API Gateway no la publica.
+5. **La alerta funciona:** después de 3 logins fallidos seguidos, en CloudWatch (`/aws/lambda/rl-auth-eventos-prod-alertas`) aparece `ALERTA enviada` y llega el correo.
+
+Si la Lambda no procesa la cola después de reiniciar el Learner Lab, hay que volver a habilitar su disparador SQS (Lambda > Configuración > Desencadenadores).
 
 ## Cómo probarlo
 
